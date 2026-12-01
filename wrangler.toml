@@ -1,0 +1,7 @@
+name = "decan-movies"
+compatibility_date = "2025-01-01"
+
+# Serves this folder as a static site on Cloudflare Workers.
+[assets]
+directory = "./"
+not_found_handling = "single-page-application"

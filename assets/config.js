@@ -1,0 +1,18 @@
+/* Decan Movies - site configuration. Edit values here only. */
+window.DECAN = {
+  // Proxy that serves the TMDB v3 API under /3/...
+  API_BASE: "https://tight-term-0d9e.lennymuriuki7.workers.dev",
+  // TMDB image CDN (posters, backdrops, profile photos)
+  IMG_BASE: "https://image.tmdb.org/t/p",
+  LANG: "en-US",
+
+  // Brand and links
+  NAME: "Decan Movies",
+  WHATSAPP: "https://chat.whatsapp.com/GEIVBf7Mx21EBqZn2FOaHF",
+  MAIN_SITE: "https://www.decankonnect.co.ke/",
+  EMAIL: "admin@decankonnect.co.ke",
+
+  // APK sits in the same folder as index.html
+  APK_URL: "./decan-movie.apk",
+  APK_NAME: "decan-movie.apk"
+};
