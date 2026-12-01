@@ -1,5 +1,5 @@
 /* Decan Movies service worker: offline shell + cached images/API */
-const V = "decan-v4";
+const V = "decan-v5";
 const SHELL = ["./", "index.html", "privacy.html", "404.html", "assets/style.css", "assets/extra.css", "assets/app.js", "assets/config.js", "assets/page.js", "assets/icon.svg", "assets/icon-192.png", "assets/icon-512.png", "assets/apple-touch-icon.png", "assets/favicon-32.png", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
@@ -30,7 +30,7 @@ self.addEventListener("fetch", (e) => {
   }
   // Same-origin shell: network first so updates show, cache fallback
   if (url.origin === location.origin) {
-    e.respondWith(fetch(req).then((res) => { if (res.ok) { const cp = res.clone(); caches.open(V).then((c) => c.put(req, cp)); } return res; }).catch(() =>
+    e.respondWith(fetch(req, { cache: "no-cache" }).then((res) => { if (res.ok) { const cp = res.clone(); caches.open(V).then((c) => c.put(req, cp)); } return res; }).catch(() =>
       caches.match(req).then((r) => r || (req.mode === "navigate" ? caches.match("index.html") : Response.error()))
     ));
   }
