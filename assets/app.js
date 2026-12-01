@@ -653,6 +653,10 @@ let curRoute = null, fresh = true, navCount = 0, lastY = 0;
 const pos = new Map();
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 const NAVKEY = { home: "home", movies: "movies", series: "series", anime: "anime", drama: "drama", genres: "genres", watchlist: "watchlist" };
+const safeDecode = (value) => {
+  try { return decodeURIComponent(value || "").trim(); }
+  catch { return String(value || "").trim(); }
+};
 function parseHash() {
   const raw = location.hash || "#/";
   const [p, qs] = raw.slice(1).split("?");
@@ -681,7 +685,7 @@ async function render(r) {
     document.title = `${L.title} - Decan Movies`;
     setupGrid({ title: L.title, sub: L.sub, chips: listChips(b), fetcher: L.fetch });
   } else if (a === "search") {
-    navKey = search(decodeURIComponent(b || "").trim(), r.q.type).navKey;
+    navKey = search(safeDecode(b), r.q.type).navKey;
   } else if (a === "genres") {
     navKey = "genres";
     document.title = "Genres - Decan Movies";
