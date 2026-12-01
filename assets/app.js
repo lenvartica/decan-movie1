@@ -131,6 +131,11 @@ function initLinks() {
 }
 async function checkApk(btn) {
   const meta = $("#apkMeta");
+  // Externally hosted APK (GitHub Releases, R2...): cannot be checked from the browser, so just trust the link.
+  if (new URL(cfg.APK_URL, location.href).origin !== location.origin) {
+    meta.textContent = `File: ${cfg.APK_NAME} · Android 5.0+`;
+    return;
+  }
   try {
     const r = await fetch(cfg.APK_URL, { method: "HEAD" });
     const type = r.headers.get("content-type") || "";

@@ -1,4 +1,5 @@
 wrangler.toml
+*.apk
 README.md
 .assetsignore
 .git

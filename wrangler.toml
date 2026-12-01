@@ -1,4 +1,4 @@
-name = "decan-movies"
+name = "decan-movie1"
 compatibility_date = "2025-01-01"
 
 # Serves this folder as a static site on Cloudflare Workers.
