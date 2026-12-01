@@ -8,10 +8,15 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const year = (d) => (d ? d.slice(0, 4) : "TBA");
 const fmtDate = (d) => (d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "TBA");
 const fmtRun = (m) => (m ? (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`) : "");
-const fmtMoney = (n) => (n > 0 ? "$" + n.toLocaleString() : "");
+const fmtMoney = (n) => (n > 0 ? "US$ " + n.toLocaleString() : "");
 const img = (p, size) => (p ? `${cfg.IMG_BASE}/${size}${p}` : "");
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const rate = (v) => (v ? v.toFixed(1) : "NR");
+const ic = (n, c = "") => `<svg class="ic${c ? " " + c : ""}" aria-hidden="true" focusable="false"><use href="#i-${n}"/></svg>`;
+const num = (n) => Number(n || 0).toLocaleString();
+const plural = (n, w) => `${num(n)} ${w}${n === 1 ? "" : "s"}`;
+const reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const wlLabel = (on) => (on ? ic("check") + "In My List" : ic("plus") + "My List");
 
 /* ---------------- Toast ---------------- */
 let toastT;
@@ -93,7 +98,7 @@ function toggleWL(m) {
   refreshWL();
   const k = keyOf(m), on = inWL(m);
   $$(`.save[data-k="${k}"]`).forEach((b) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-  $$(`.wl-btn[data-k="${k}"]`).forEach((b) => (b.textContent = on ? "Remove from My List" : "+ My List"));
+  $$(`.wl-btn[data-k="${k}"]`).forEach((b) => { b.innerHTML = wlLabel(on); b.setAttribute("aria-pressed", on); });
   if (curRoute && curRoute.parts[0] === "watchlist") render(curRoute);
 }
 function addRecent(m) {
@@ -102,27 +107,28 @@ function addRecent(m) {
 }
 
 /* ---------------- Cards ---------------- */
-const BOOK = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
+const BOOK = ic("bookmark");
 function card(m, opts = {}) {
   remember(m);
   const el = document.createElement("div");
   el.className = "card";
   el.tabIndex = 0;
   el.setAttribute("role", "link");
+  el.setAttribute("aria-label", `${m.title}, ${m.type === "tv" ? "series" : "movie"}, ${year(m.date)}`);
   el.dataset.type = m.type;
   el.dataset.id = m.id;
   const low = m.vote_average && m.vote_average < 5.5 ? " low" : "";
   const p = m.poster_path;
   const poster = p
-    ? `<img class="lz" loading="lazy" alt="${esc(m.title)} poster" src="${img(p, "w342")}" srcset="${img(p, "w185")} 185w, ${img(p, "w342")} 342w, ${img(p, "w500")} 500w" sizes="(max-width:720px) 140px, 190px">`
-    : `<div class="noimg">${esc(m.title)}</div>`;
+    ? `<img class="lz" loading="lazy" decoding="async" alt="${esc(m.title)} poster" src="${img(p, "w342")}" srcset="${img(p, "w185")} 185w, ${img(p, "w342")} 342w, ${img(p, "w500")} 500w" sizes="(max-width:720px) 140px, 190px">`
+    : `<div class="noimg">${ic("image", "ic-lg")}<span>${esc(m.title)}</span></div>`;
   el.innerHTML = `
     <div class="poster">${poster}
-      <span class="score${low}">&#9733; ${rate(m.vote_average)}</span>
-      <button class="save${inWL(m) ? " on" : ""}" data-k="${keyOf(m)}" aria-label="Toggle My List" aria-pressed="${inWL(m)}">${BOOK}</button>
+      <span class="score${low}">${ic("star")}${rate(m.vote_average)}</span>
+      <button class="save${inWL(m) ? " on" : ""}" data-k="${keyOf(m)}" aria-label="${inWL(m) ? "Remove from" : "Add to"} My List: ${esc(m.title)}" title="My List" aria-pressed="${inWL(m)}">${BOOK}</button>
       <span class="tag-type ${m.type}">${m.type === "tv" ? "Series" : "Movie"}</span>
+      ${opts.rank ? `<span class="rank" aria-hidden="true">${opts.rank}</span>` : ""}
     </div>
-    ${opts.rank ? `<span class="rank">${opts.rank}</span>` : ""}
     <div class="ctitle">${esc(m.title)}</div>
     <div class="csub">${year(m.date)}</div>`;
   return el;
@@ -135,7 +141,8 @@ document.addEventListener("error", (e) => {
   if (t.tagName === "IMG" && t.classList.contains("lz")) {
     const d = document.createElement("div");
     d.className = "noimg";
-    d.textContent = t.alt.replace(/ poster$/, "");
+    d.innerHTML = ic("image", "ic-lg") + "<span></span>";
+    d.lastChild.textContent = t.alt.replace(/ poster$/, "");
     t.replaceWith(d);
   }
 }, true);
@@ -151,22 +158,30 @@ function initLinks() {
   const apk = $("#apkBtn");
   apk.href = cfg.APK_URL;
   apk.setAttribute("download", cfg.APK_NAME);
+  apk.rel = "noopener noreferrer";
   checkApk(apk);
 }
 async function checkApk(btn) {
   const meta = $("#apkMeta");
-  if (new URL(cfg.APK_URL, location.href).origin !== location.origin) { meta.textContent = `File: ${cfg.APK_NAME} · Android 5.0+`; return; }
+  const base = `File: ${cfg.APK_NAME} \u00b7 Android 5.0 or newer`;
+  meta.textContent = base;
+  const m = /github\.com\/([^/]+)\/([^/]+)\/releases\//.exec(cfg.APK_URL);
+  if (!m) return;
+  const ck = "decan_release_v1";
   try {
-    const r = await fetch(cfg.APK_URL, { method: "HEAD" });
-    const type = r.headers.get("content-type") || "";
-    if (!r.ok || type.includes("text/html")) throw new Error("missing");
-    const len = +r.headers.get("content-length");
-    meta.textContent = `File: ${cfg.APK_NAME}${len ? " · " + (len / 1048576).toFixed(1) + " MB" : ""} · Android 5.0+`;
-  } catch {
-    if (location.protocol === "file:") return;
-    meta.textContent = "The app file is being uploaded. Join the WhatsApp group to be notified when it is live.";
-    btn.addEventListener("click", (e) => { e.preventDefault(); toast("APK not uploaded yet. Check back soon!"); });
-  }
+    let rel = null;
+    try { const c = JSON.parse(sessionStorage.getItem(ck) || "null"); if (c && Date.now() - c.t < 3600000) rel = c.d; } catch {}
+    if (!rel) {
+      const r = await fetchJSON(`https://api.github.com/repos/${m[1]}/${m[2]}/releases/tags/${cfg.APK_URL.split("/download/")[1].split("/")[0]}`, 1);
+      const a = (r.assets || []).find((x) => x.name === cfg.APK_NAME);
+      if (!a) return;
+      rel = { tag: r.tag_name, size: a.size, date: a.updated_at || r.published_at };
+      try { sessionStorage.setItem(ck, JSON.stringify({ t: Date.now(), d: rel })); } catch {}
+    }
+    const mb = rel.size ? ` \u00b7 ${(rel.size / 1048576).toFixed(1)} MB` : "";
+    const dt = rel.date ? ` \u00b7 Released ${fmtDate(rel.date.slice(0, 10))}` : "";
+    meta.textContent = `Version ${rel.tag.replace(/^v/, "")}${mb}${dt} \u00b7 Android 5.0 or newer`;
+  } catch { /* keep the file name line */ }
 }
 
 /* ---------------- Genres ---------------- */
@@ -222,31 +237,32 @@ function buildHero(items) {
   if (!heroItems.length) { hero.innerHTML = ""; hero.style.minHeight = "0"; return; }
   heroItems.forEach(remember);
   hero.innerHTML = heroItems.map((m, i) => `
-    <div class="slide${i === 0 ? " on" : ""}">
-      <div class="slide-bg" style="background-image:url('${img(m.backdrop_path, "w1280")}')"></div>
+    <div class="slide${i === 0 ? " on" : ""}" aria-hidden="${i === 0 ? "false" : "true"}">
+      <div class="slide-bg" role="img" aria-label="${esc(m.title)} backdrop" style="background-image:url('${img(m.backdrop_path, "w1280")}')"></div>
       <div class="wrap slide-in"><div class="slide-txt">
-        <span class="badge">&#11088; Today's Pick</span>
+        <span class="badge">${ic("calendar")}Today's pick</span>
         <h2>${esc(m.title)}</h2>
-        <div class="meta"><span class="rate">&#9733; ${rate(m.vote_average)}</span><span class="pill ${m.type === "tv" ? "r" : "g"}">${m.type === "tv" ? "Series" : "Movie"}</span><span>${year(m.date)}</span><span>${m.genre_ids.slice(0, 3).map((id) => esc(gname(id))).filter(Boolean).join(" &bull; ")}</span></div>
+        <div class="meta"><span class="rate">${ic("star")}${rate(m.vote_average)}</span><span class="pill ${m.type === "tv" ? "r" : "g"}">${m.type === "tv" ? "Series" : "Movie"}</span><span>${year(m.date)}</span><span>${m.genre_ids.slice(0, 3).map((id) => esc(gname(id))).filter(Boolean).join(", ")}</span></div>
         <p>${esc(m.overview)}</p>
         <div class="acts">
-          <button class="btn btn-red" data-go="#/${m.type}/${m.id}?play=1">&#9654; Watch Trailer</button>
-          <button class="btn btn-ghost" data-go="#/${m.type}/${m.id}">Details</button>
-          <button class="btn btn-green wl-btn" data-wl="${keyOf(m)}" data-k="${keyOf(m)}">${inWL(m) ? "Remove from My List" : "+ My List"}</button>
+          <button type="button" class="btn btn-red" data-go="#/${m.type}/${m.id}?play=1">${ic("play")}Watch trailer</button>
+          <button type="button" class="btn btn-ghost" data-go="#/${m.type}/${m.id}">Details</button>
+          <button type="button" class="btn btn-green wl-btn" data-wl="${keyOf(m)}" data-k="${keyOf(m)}" aria-pressed="${inWL(m)}">${wlLabel(inWL(m))}</button>
         </div>
       </div></div>
     </div>`).join("") +
-    `<button class="hero-nav prev" aria-label="Previous">&#8249;</button><button class="hero-nav next" aria-label="Next">&#8250;</button>
-     <div class="dots">${heroItems.map((_, i) => `<button class="${i === 0 ? "on" : ""}" data-dot="${i}" aria-label="Slide ${i + 1}"></button>`).join("")}</div>`;
+    `<div class="hero-ctl"><button type="button" class="hero-nav prev" aria-label="Previous title">${ic("chevron-left")}</button>
+     <div class="dots">${heroItems.map((_, i) => `<button type="button" class="${i === 0 ? "on" : ""}" data-dot="${i}" aria-label="Show title ${i + 1} of ${heroItems.length}"></button>`).join("")}</div>
+     <button type="button" class="hero-nav next" aria-label="Next title">${ic("chevron-right")}</button></div>`;
   heroIdx = 0;
   clearInterval(heroTimer);
-  heroTimer = setInterval(() => { if (!$("#viewHome").hidden && !hero.matches(":hover") && !document.hidden) goHero(heroIdx + 1); }, 7000);
+  if (!reduceMotion) heroTimer = setInterval(() => { if (!$("#viewHome").hidden && !hero.matches(":hover") && !document.hidden) goHero(heroIdx + 1); }, 7000);
 }
 function goHero(i) {
   const n = heroItems.length;
   if (!n) return;
   heroIdx = (i + n) % n;
-  $$("#hero .slide").forEach((s, k) => s.classList.toggle("on", k === heroIdx));
+  $$("#hero .slide").forEach((s, k) => { s.classList.toggle("on", k === heroIdx); s.setAttribute("aria-hidden", k === heroIdx ? "false" : "true"); });
   $$("#hero .dots button").forEach((d, k) => d.classList.toggle("on", k === heroIdx));
 }
 
@@ -286,7 +302,7 @@ async function buildHome() {
     ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); e.target._load(); } }), { rootMargin: "500px" })
     : null;
   LISTS["trending-day"].fetch(1).then((d) => buildHero(d.results)).catch(() => {
-    $("#hero").innerHTML = `<div class="wrap empty"><b>Could not load titles</b>Check your connection and try again.<br><button class="btn btn-red" onclick="location.reload()">Retry</button></div>`;
+    $("#hero").innerHTML = `<div class="wrap empty">${ic("alert", "ic-xl")}<b>Could not load titles</b>Check your connection and try again.<br><button type="button" class="btn btn-red" data-action="reload">Retry</button></div>`;
   });
   HOME_ROWS.forEach((r) => {
     const sec = makeRow(r);
@@ -300,7 +316,7 @@ function makeRow(r) {
   const href = L ? `#/list/${r.list}` : r.href;
   const sec = document.createElement("section");
   sec.className = "row";
-  sec.innerHTML = `<div class="row-head"><h2>${esc(title)}</h2><a href="${href}">See all &rarr;</a></div><div class="scroller">${skeletons(8)}</div>`;
+  sec.innerHTML = `<div class="row-head"><h2>${esc(title)}</h2><a href="${href}">See all${ic("arrow-right")}</a></div><div class="scroller">${skeletons(8)}</div>`;
   const sc = $(".scroller", sec);
   sec._load = () => {
     const req = L ? L.fetch(1) : D(r.type, { with_genres: r.genre, "vote_count.gte": 100 })(1);
@@ -308,7 +324,7 @@ function makeRow(r) {
       sc.innerHTML = "";
       d.results.filter((m) => m.poster_path).slice(0, 20).forEach((m, i) => sc.appendChild(card(m, r.rank ? { rank: i + 1 } : {})));
       if (!sc.children.length) sec.remove();
-    }).catch(() => { sc.innerHTML = `<div class="muted">Could not load. <a class="g" href="javascript:location.reload()">Retry</a></div>`; });
+    }).catch(() => { sc.innerHTML = `<div class="muted">Could not load this row. <button type="button" class="linkbtn" data-action="reload">Retry</button></div>`; });
   };
   return sec;
 }
@@ -318,7 +334,7 @@ function renderRecent() {
   if (!recent.length) return;
   const sec = document.createElement("section");
   sec.className = "row";
-  sec.innerHTML = `<div class="row-head"><h2>Recently Viewed</h2><a href="#" data-action="clear-recent">Clear</a></div><div class="scroller"></div>`;
+  sec.innerHTML = `<div class="row-head"><h2>Recently Viewed</h2><button type="button" class="linkbtn" data-action="clear-recent">Clear</button></div><div class="scroller"></div>`;
   recent.forEach((m) => $(".scroller", sec).appendChild(card(m)));
   w.appendChild(sec);
 }
@@ -347,7 +363,7 @@ async function loadMore(st) {
   st.loading = true;
   const grid = $("#grid");
   const btn = $("#moreBtn");
-  btn.textContent = "Loading...";
+  btn.textContent = "Loading"; btn.disabled = true;
   const first = st.page === 0;
   if (first) grid.innerHTML = Array.from({ length: 12 }, () => '<div class="skel" style="aspect-ratio:2/3"></div>').join("");
   try {
@@ -367,19 +383,19 @@ async function loadMore(st) {
     if (st.page === 1 && !added) {
       const e = $("#empty");
       e.hidden = false;
-      e.innerHTML = st.emptyMsg || "<b>Nothing found</b>Try different filters or search.";
+      e.innerHTML = ic("search", "ic-xl") + (st.emptyMsg || "<b>Nothing found</b>Try different filters or search.");
     }
   } catch {
     if (st !== gridState) return;
     if (first) grid.innerHTML = "";
     const em = $("#empty");
     em.hidden = false;
-    em.innerHTML = `<b>Something went wrong</b>We could not load titles right now.<br><button class="btn btn-red" id="retry">Try again</button>`;
+    em.innerHTML = `${ic("alert", "ic-xl")}<b>Something went wrong</b>We could not load titles right now.<br><button type="button" class="btn btn-red" id="retry">Try again</button>`;
     $("#retry").onclick = () => { em.hidden = true; st.loading = false; loadMore(st); };
   } finally {
     st.loading = false;
     $("#moreWrap").hidden = st.page >= st.total;
-    btn.textContent = "Load more";
+    btn.textContent = "Load more"; btn.disabled = false;
   }
 }
 $("#moreBtn").addEventListener("click", () => gridState && loadMore(gridState));
@@ -464,7 +480,7 @@ function search(q, typeFilter) {
   setupGrid({
     title: `Results for "${q}"`, sub: "", chips,
     fetcher: (p) => list(ep, { query: q, page: p, include_adult: "false" }, typeFilter || undefined),
-    emptyMsg: `<b>Nothing found for "${esc(q)}"</b>Check the spelling or try another title.<br><a class="btn btn-green" href="#/list/trending-week">See what's trending</a>`
+    emptyMsg: `<b>No results for "${esc(q)}"</b>Check the spelling or try another title.<br><a class="btn btn-green" href="#/list/trending-week">See what's trending</a>`
   });
   return { navKey: "" };
 }
@@ -483,7 +499,7 @@ async function showDetail(type, id, q) {
     renderDetail(m, type, q);
   } catch {
     if (tok !== detailTok) return;
-    el.innerHTML = `<div class="wrap empty"><b>Could not load this title</b>It may not exist or the connection failed.<br><button class="btn btn-red" id="dRetry">Try again</button> <a class="btn btn-ghost" href="#/">Home</a></div>`;
+    el.innerHTML = `<div class="wrap empty">${ic("alert", "ic-xl")}<b>Could not load this title</b>It may not exist, or the connection failed.<br><button type="button" class="btn btn-red" id="dRetry">Try again</button> <a class="btn btn-ghost" href="#/">Home</a></div>`;
     $("#dRetry").onclick = () => showDetail(type, id, q);
   }
 }
@@ -503,7 +519,7 @@ function provHTML(m) {
   const groups = [["flatrate", "Stream"], ["free", "Free"], ["ads", "Free with ads"], ["rent", "Rent"], ["buy", "Buy"]];
   const body = groups.filter(([k]) => p[k] && p[k].length).map(([k, l]) => `<div><h3>${l}</h3><div class="prov-row">${p[k].slice(0, 8).map((x) => `<img loading="lazy" src="${img(x.logo_path, "w92")}" alt="${esc(x.provider_name)}" title="${esc(x.provider_name)}">`).join("")}</div></div>`).join("");
   if (!body) return "";
-  return `<div class="box"><h2>Where to watch</h2><div class="prov">${body}<small>Availability in ${esc(region)}. Data by JustWatch.${p.link ? ` <a class="g" href="${esc(p.link)}" target="_blank" rel="noopener">See all options</a>` : ""}</small></div></div>`;
+  return `<div class="box"><h2>Where to watch</h2><div class="prov">${body}<small>Availability in ${esc(region)}. Data by JustWatch.${p.link ? ` <a class="g" href="${esc(p.link)}" target="_blank" rel="noopener noreferrer">See all options</a>` : ""}</small></div></div>`;
 }
 function renderDetail(m, type, q) {
   const it = remember({
@@ -542,19 +558,19 @@ function renderDetail(m, type, q) {
   <div class="d-hero">
     <div class="d-bd" ${backSrc ? `style="background-image:url('${backSrc}')"` : ""}></div>
     <div class="wrap">
-      <a class="back" href="#/" id="backBtn">&larr; Back</a>
+      <a class="back" href="#/" id="backBtn">${ic("arrow-left")}Back</a>
       <div class="d-head">
-        <div class="poster">${m.poster_path ? `<img alt="${esc(it.title)} poster" src="${img(m.poster_path, "w500")}">` : `<div class="noimg">${esc(it.title)}</div>`}</div>
+        <div class="poster">${m.poster_path ? `<img alt="${esc(it.title)} poster" decoding="async" src="${img(m.poster_path, "w500")}">` : `<div class="noimg">${ic("image", "ic-lg")}<span>${esc(it.title)}</span></div>`}</div>
         <div class="d-info">
           <span class="pill ${type === "tv" ? "r" : "g"}">${type === "tv" ? "TV Series" : "Movie"}</span>
           <h1>${esc(it.title)} <span class="yr">(${year(it.date)})</span></h1>
           ${m.tagline ? `<div class="tagline">${esc(m.tagline)}</div>` : ""}
-          <div class="meta"><span class="rate">&#9733; ${rate(it.vote_average)}</span><span>${(m.vote_count || 0).toLocaleString()} votes</span>${runtime ? `<span>${fmtRun(runtime)}${type === "tv" ? " / ep" : ""}</span>` : ""}${type === "tv" && m.number_of_seasons ? `<span>${m.number_of_seasons} season${m.number_of_seasons > 1 ? "s" : ""}</span>` : ""}${cert ? `<span class="pill">${esc(cert)}</span>` : ""}</div>
+          <div class="meta"><span class="rate">${ic("star")}${rate(it.vote_average)}</span><span>${plural(m.vote_count || 0, "vote")}</span>${runtime ? `<span>${fmtRun(runtime)}${type === "tv" ? " / ep" : ""}</span>` : ""}${type === "tv" && m.number_of_seasons ? `<span>${plural(m.number_of_seasons, "season")}</span>` : ""}${cert ? `<span class="pill">${esc(cert)}</span>` : ""}</div>
           <div class="gen">${(m.genres || []).map((g) => `<a class="pill" href="#/browse/${type === "tv" ? "series" : "movies"}?genre=${g.id}">${esc(g.name)}</a>`).join("")}</div>
           <div class="acts">
-            ${vids.length ? `<button class="btn btn-red" id="dPlay">&#9654; Play Trailer</button>` : ""}
-            <button class="btn btn-green wl-btn" data-wl="${keyOf(it)}" data-k="${keyOf(it)}">${inWL(it) ? "Remove from My List" : "+ My List"}</button>
-            <button class="btn btn-ghost" id="dShare">Share</button>
+            ${vids.length ? `<button type="button" class="btn btn-red" id="dPlay">${ic("play")}Play trailer</button>` : ""}
+            <button type="button" class="btn btn-green wl-btn" data-wl="${keyOf(it)}" data-k="${keyOf(it)}" aria-pressed="${inWL(it)}">${wlLabel(inWL(it))}</button>
+            <button type="button" class="btn btn-ghost" id="dShare">${ic("share")}Share</button>
           </div>
         </div>
       </div>
@@ -565,26 +581,26 @@ function renderDetail(m, type, q) {
     <div class="d-main">
       <section><h2>Overview</h2><p>${esc(m.overview || "No overview available yet.")}</p></section>
       ${vids.length ? `<section id="trailers"><h2>Trailers &amp; Videos</h2>
-        <div class="player" id="player" data-key="${esc(vids[0].key)}"><button class="pl" id="pPlay" aria-label="Play video" style="background-image:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)),url('https://i.ytimg.com/vi/${esc(vids[0].key)}/hqdefault.jpg')"><span class="pbtn">&#9654;</span></button></div>
-        ${vids.length > 1 ? `<div class="vlist">${vids.slice(0, 12).map((v, i) => `<button class="vthumb${i === 0 ? " on" : ""}" data-vid="${esc(v.key)}"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${esc(v.key)}/mqdefault.jpg"><span>${esc(v.type)}: ${esc(v.name)}</span></button>`).join("")}</div>` : ""}
+        <div class="player" id="player" data-key="${esc(vids[0].key)}"><button type="button" class="pl" id="pPlay" aria-label="Play video" style="background-image:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)),url('https://i.ytimg.com/vi/${esc(vids[0].key)}/hqdefault.jpg')"><span class="pbtn">${ic("play", "ic-xl")}</span></button></div>
+        ${vids.length > 1 ? `<div class="vlist">${vids.slice(0, 12).map((v, i) => `<button type="button" class="vthumb${i === 0 ? " on" : ""}" data-vid="${esc(v.key)}"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${esc(v.key)}/mqdefault.jpg"><span>${esc(v.type)}: ${esc(v.name)}</span></button>`).join("")}</div>` : ""}
       </section>` : ""}
       ${type === "tv" && seasons.length ? `<section id="seasonsSec"><h2>Seasons &amp; Episodes</h2>
         ${m.next_episode_to_air ? `<div class="next-ep"><b>Next episode:</b> S${m.next_episode_to_air.season_number}E${m.next_episode_to_air.episode_number}${m.next_episode_to_air.name ? " &middot; " + esc(m.next_episode_to_air.name) : ""} &middot; ${fmtDate(m.next_episode_to_air.air_date)}</div>` : ""}
-        <div class="seasons">${seasons.map((s) => `<button class="chip${s.season_number === firstSeason ? " on" : ""}" data-season="${s.season_number}">${s.season_number === 0 ? "Specials" : "Season " + s.season_number} <small>(${s.episode_count})</small></button>`).join("")}</div>
+        <div class="seasons">${seasons.map((s) => `<button type="button" class="chip${s.season_number === firstSeason ? " on" : ""}" data-season="${s.season_number}">${s.season_number === 0 ? "Specials" : "Season " + s.season_number} <small>(${s.episode_count})</small></button>`).join("")}</div>
         <div class="eps" id="eps"></div></section>` : ""}
       ${cast.length ? `<section><h2>Top Cast</h2><div class="cast">${cast.map((c) => `<div class="person">${c.profile_path ? `<img loading="lazy" alt="${esc(c.name)}" src="${img(c.profile_path, "w185")}">` : `<div class="ph">${esc((c.name || "?")[0])}</div>`}<b>${esc(c.name)}</b><small>${esc(c.character || "")}</small></div>`).join("")}</div></section>` : ""}
-      ${photos.length ? `<section><h2>Photos</h2><div class="photos">${photos.map((p) => `<a href="${img(p.file_path, "w1280")}" target="_blank" rel="noopener"><img loading="lazy" alt="Scene from ${esc(it.title)}" src="${img(p.file_path, "w500")}"></a>`).join("")}</div></section>` : ""}
-      ${reviews.length ? `<section><h2>Reviews</h2><div class="reviews">${reviews.map((r) => { const t = (r.content || "").replace(/\r/g, ""); return `<div class="rev"><header><b>${esc(r.author)}</b>${r.author_details && r.author_details.rating ? `<span class="rt g">&#9733; ${r.author_details.rating}/10</span>` : ""}</header>${t.length > 320 ? `<p>${esc(t.slice(0, 320))}&hellip;</p><details><summary>Read full review</summary><p>${esc(t)}</p></details>` : `<p>${esc(t)}</p>`}</div>`; }).join("")}</div></section>` : ""}
+      ${photos.length ? `<section><h2>Photos</h2><div class="photos">${photos.map((p) => `<a href="${img(p.file_path, "w1280")}" target="_blank" rel="noopener noreferrer" aria-label="Open larger photo from ${esc(it.title)}"><img loading="lazy" alt="Scene from ${esc(it.title)}" src="${img(p.file_path, "w500")}"></a>`).join("")}</div></section>` : ""}
+      ${reviews.length ? `<section><h2>Reviews</h2><div class="reviews">${reviews.map((r) => { const t = (r.content || "").replace(/\r/g, ""); return `<div class="rev"><header><b>${esc(r.author)}</b>${r.author_details && r.author_details.rating ? `<span class="rt g">${ic("star")}${r.author_details.rating}/10</span>` : ""}</header>${t.length > 320 ? `<p>${esc(t.slice(0, 320))}&hellip;</p><details><summary>Read full review</summary><p>${esc(t)}</p></details>` : `<p>${esc(t)}</p>`}</div>`; }).join("")}</div></section>` : ""}
     </div>
     <aside class="d-side">
       <div class="box"><h2>Details</h2><dl class="dl">${facts.filter(([, v]) => v !== "" && v != null && v !== "N/A").map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></div>
       ${provHTML(m)}
-      <div class="box cta"><h2>Watch more on mobile</h2><p>Get the free Decan Movies app and join our community for release alerts.</p>
-        <div class="acts"><a class="btn btn-green" href="${esc(cfg.APK_URL)}" download="${esc(cfg.APK_NAME)}">Download App</a><a class="btn btn-wa" href="${esc(cfg.WHATSAPP)}" target="_blank" rel="noopener">Join WhatsApp</a></div>
+      <div class="box cta"><h2>Decan Movies app</h2><p>Get the free Android app, or join the WhatsApp group for updates and support.</p>
+        <div class="acts"><a class="btn btn-green" href="${esc(cfg.APK_URL)}" download="${esc(cfg.APK_NAME)}" rel="noopener noreferrer">${ic("download")}Download app</a><a class="btn btn-wa" href="${esc(cfg.WHATSAPP)}" target="_blank" rel="noopener noreferrer">${ic("whatsapp")}Join WhatsApp</a></div>
       </div>
       <div class="box"><h2>Links</h2><div class="acts">
-        <a class="btn btn-ghost" href="https://www.themoviedb.org/${type}/${m.id}" target="_blank" rel="noopener">View on TMDB</a>
-        ${m.homepage ? `<a class="btn btn-ghost" href="${esc(m.homepage)}" target="_blank" rel="noopener">Official site</a>` : ""}
+        <a class="btn btn-ghost" href="https://www.themoviedb.org/${type}/${m.id}" target="_blank" rel="noopener noreferrer">${ic("external")}View on TMDB</a>
+        ${m.homepage ? `<a class="btn btn-ghost" href="${esc(m.homepage)}" target="_blank" rel="noopener noreferrer">${ic("external")}Official site</a>` : ""}
       </div></div>
     </aside>
   </div>
@@ -605,7 +621,7 @@ function renderDetail(m, type, q) {
   const play = (key) => {
     if (!player) return;
     player.dataset.key = key || player.dataset.key;
-    player.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(player.dataset.key)}?autoplay=1&rel=0" title="Video player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+    player.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(player.dataset.key)}?autoplay=1&rel=0" title="Video player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   };
   if ($("#pPlay")) $("#pPlay").onclick = () => play();
   $$("[data-vid]").forEach((b) => (b.onclick = () => { $$("[data-vid]").forEach((x) => x.classList.toggle("on", x === b)); play(b.dataset.vid); }));
@@ -623,8 +639,8 @@ function renderDetail(m, type, q) {
       eps.innerHTML = `<div class="skel" style="height:90px"></div><div class="skel" style="height:90px"></div>`;
       try {
         const s = await api(`/3/tv/${m.id}/season/${n}`);
-        eps.innerHTML = (s.episodes || []).map((e) => `<div class="ep"><div class="ep-img">${e.still_path ? `<img loading="lazy" alt="" src="${img(e.still_path, "w300")}">` : e.episode_number}</div><div><b>${e.episode_number}. ${esc(e.name)}</b><div class="em"><span>${fmtDate(e.air_date)}</span>${e.runtime ? `<span>${fmtRun(e.runtime)}</span>` : ""}${e.vote_average ? `<span class="rt">&#9733; ${e.vote_average.toFixed(1)}</span>` : ""}</div><p>${esc(e.overview || "No description yet.")}</p></div></div>`).join("") || `<p class="muted">No episodes listed yet.</p>`;
-      } catch { eps.innerHTML = `<p class="muted">Could not load episodes.</p>`; }
+        eps.innerHTML = (s.episodes || []).map((e) => `<div class="ep"><div class="ep-img">${e.still_path ? `<img loading="lazy" alt="" src="${img(e.still_path, "w300")}">` : e.episode_number}</div><div><b>${e.episode_number}. ${esc(e.name)}</b><div class="em"><span>${fmtDate(e.air_date)}</span>${e.runtime ? `<span>${fmtRun(e.runtime)}</span>` : ""}${e.vote_average ? `<span class="rt">${ic("star")}${e.vote_average.toFixed(1)}</span>` : ""}</div><p>${esc(e.overview || "No description yet.")}</p></div></div>`).join("") || `<p class="muted">No episodes listed yet.</p>`;
+      } catch { eps.innerHTML = `<p class="muted">Could not load episodes. Check your connection and select the season again.</p>`; }
     };
     $$("[data-season]").forEach((b) => (b.onclick = () => { $$("[data-season]").forEach((x) => x.classList.toggle("on", x === b)); loadSeason(b.dataset.season); }));
     if (firstSeason != null) loadSeason(firstSeason);
@@ -680,7 +696,7 @@ async function render(r) {
       title: "My List", sub: wl.length ? `${wl.length} saved on this device.` : "",
       tools: (t) => { if (wl.length) { const c = document.createElement("button"); c.className = "btn btn-ghost"; c.textContent = "Clear all"; c.onclick = () => { if (confirm("Remove everything from My List?")) { wl = []; refreshWL(); render(curRoute); } }; t.appendChild(c); } },
       fetcher: async () => ({ page: 1, total_pages: 1, results: wl }),
-      emptyMsg: `<b>Your list is empty</b>Tap the bookmark on any poster to save it here.<br><a class="btn btn-green" href="#/">Discover titles</a>`
+      emptyMsg: `<b>Your list is empty</b>Select the bookmark on any poster to save it here.<br><a class="btn btn-green" href="#/">Discover titles</a>`
     });
   } else if ((a === "movie" || a === "tv") && /^\d+$/.test(b || "")) {
     showDetail(a, +b, r.q);
@@ -688,7 +704,7 @@ async function render(r) {
     location.replace("#/");
     return;
   }
-  $$("#nav a[data-route]").forEach((l) => l.classList.toggle("on", l.dataset.route === (NAVKEY[navKey] || "")));
+  $$("#nav a[data-route]").forEach((l) => { const on = l.dataset.route === (NAVKEY[navKey] || ""); l.classList.toggle("on", on); on ? l.setAttribute("aria-current", "page") : l.removeAttribute("aria-current"); });
 }
 function restoreScroll(y) {
   let n = 0;
@@ -702,7 +718,10 @@ function route() {
   navCount++;
   const restore = fresh ? 0 : pos.get(r.raw) || 0;
   fresh = false;
-  Promise.resolve(render(r)).then(() => { if (restore > 0) restoreScroll(restore); else window.scrollTo(0, 0); });
+  Promise.resolve(render(r)).then(() => {
+    if (restore > 0) restoreScroll(restore); else window.scrollTo(0, 0);
+    if (navCount > 1) $("#main").focus({ preventScroll: true });
+  });
 }
 window.addEventListener("hashchange", (e) => {
   try { pos.set(new URL(e.oldURL).hash || "#/", lastY); } catch {}
@@ -733,6 +752,7 @@ document.addEventListener("click", (e) => {
   const ac = t.closest("[data-action]");
   if (ac) {
     e.preventDefault();
+    if (ac.dataset.action === "reload") { location.reload(); return; }
     if (ac.dataset.action === "surprise") surprise();
     if (ac.dataset.action === "clear-recent") { recent = []; save(RC_KEY, recent); renderRecent(); }
     $("#nav").classList.remove("open");
@@ -754,7 +774,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") $("#suggest").hidden = true;
   if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(tag)) { e.preventDefault(); $("#q").focus(); }
   if ((e.key === "Enter" || e.key === " ") && ae.classList && ae.classList.contains("card")) { e.preventDefault(); go(`#/${ae.dataset.type}/${ae.dataset.id}`); }
-  if ($("#viewHome").hidden || ["INPUT", "SELECT", "TEXTAREA"].includes(tag)) return;
+  if ($("#viewHome").hidden || !ae.closest || !ae.closest("#hero")) return;
   if (e.key === "ArrowRight") goHero(heroIdx + 1);
   if (e.key === "ArrowLeft") goHero(heroIdx - 1);
 });
@@ -779,7 +799,7 @@ qIn.addEventListener("input", () => {
       const r = d.results.slice(0, 6);
       sIdx = -1;
       sug.innerHTML = r.length
-        ? r.map((m) => { remember(m); return `<a href="#/${m.type}/${m.id}">${m.poster_path ? `<img alt="" src="${img(m.poster_path, "w92")}">` : `<img alt="">`}<span><b>${esc(m.title)}</b><small>${m.type === "tv" ? "Series" : "Movie"} &middot; ${year(m.date)} &middot; &#9733; ${rate(m.vote_average)}</small></span></a>`; }).join("")
+        ? r.map((m) => { remember(m); return `<a href="#/${m.type}/${m.id}">${m.poster_path ? `<img alt="" width="34" height="50" loading="lazy" src="${img(m.poster_path, "w92")}">` : `<img alt="" width="34" height="50">`}<span><b>${esc(m.title)}</b><small>${m.type === "tv" ? "Series" : "Movie"} &middot; ${year(m.date)} &middot; ${ic("star")}${rate(m.vote_average)}</small></span></a>`; }).join("")
         : `<a href="#/search/${encodeURIComponent(q)}"><span><b>No quick matches</b><small>Press Enter to search all</small></span></a>`;
       sug.hidden = false;
     } catch { sug.hidden = true; }
@@ -803,6 +823,48 @@ $("#searchForm").addEventListener("submit", (e) => {
   qIn.blur();
   go("#/search/" + encodeURIComponent(q));
 });
+
+/* ---------------- Hover preview (mouse pointers only) ---------------- */
+const pv = $("#preview");
+const canHover = window.matchMedia && matchMedia("(hover: hover) and (pointer: fine)").matches;
+let pvTimer, pvCard;
+function hidePreview() { clearTimeout(pvTimer); pvCard = null; pv.hidden = true; }
+function showPreview(cd) {
+  const m = store.get(`${cd.dataset.type}:${cd.dataset.id}`);
+  if (!m) return;
+  const g = (m.genre_ids || []).slice(0, 3).map(gname).filter(Boolean).join(", ");
+  pv.innerHTML = `<b>${esc(m.title)}</b>
+    <div class="meta"><span class="rate">${ic("star")}${rate(m.vote_average)}</span><span class="pill ${m.type === "tv" ? "r" : "g"}">${m.type === "tv" ? "Series" : "Movie"}</span><span>${year(m.date)}</span></div>
+    ${g ? `<div class="pv-g">${esc(g)}</div>` : ""}
+    <p>${esc(m.overview || "No overview available yet.")}</p>`;
+  pv.hidden = false;
+  const r = cd.querySelector(".poster").getBoundingClientRect(), w = pv.offsetWidth, h = pv.offsetHeight;
+  let x = r.right + 12;
+  if (x + w > innerWidth - 8) x = r.left - w - 12;
+  if (x < 8) x = Math.max(8, Math.min(r.left, innerWidth - w - 8));
+  const y = Math.max(8, Math.min(r.top, innerHeight - h - 8));
+  pv.style.left = x + "px";
+  pv.style.top = y + "px";
+}
+if (canHover) {
+  document.addEventListener("mouseover", (e) => {
+    const cd = e.target.closest && e.target.closest(".card");
+    if (!cd || cd === pvCard) return;
+    hidePreview();
+    pvCard = cd;
+    pvTimer = setTimeout(() => showPreview(cd), 450);
+  });
+  document.addEventListener("mouseout", (e) => {
+    const cd = e.target.closest && e.target.closest(".card");
+    if (cd && cd === pvCard && !cd.contains(e.relatedTarget)) hidePreview();
+  });
+  window.addEventListener("scroll", hidePreview, { passive: true });
+  document.addEventListener("click", hidePreview, true);
+}
+
+/* ---------------- Connection status ---------------- */
+window.addEventListener("offline", () => toast("You are offline. Saved pages and images still work."));
+window.addEventListener("online", () => toast("Back online"));
 
 /* ---------------- PWA ---------------- */
 let deferred;

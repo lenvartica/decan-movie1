@@ -1,6 +1,6 @@
 /* Decan Movies service worker: offline shell + cached images/API */
-const V = "decan-v2";
-const SHELL = ["./", "index.html", "assets/style.css", "assets/extra.css", "assets/app.js", "assets/config.js", "assets/icon.svg", "manifest.webmanifest"];
+const V = "decan-v3";
+const SHELL = ["./", "index.html", "privacy.html", "assets/style.css", "assets/extra.css", "assets/app.js", "assets/config.js", "assets/page.js", "assets/icon.svg", "assets/icon-192.png", "assets/favicon-32.png", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -1,6 +1,7 @@
 wrangler.toml
 *.apk
 README.md
+CHANGELOG.md
 .assetsignore
 .git
 node_modules
