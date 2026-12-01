@@ -12,7 +12,7 @@ window.DECAN = {
   MAIN_SITE: "https://www.decankonnect.co.ke/",
   EMAIL: "admin@decankonnect.co.ke",
 
-  // APK hosted on GitHub Releases (too big for Cloudflare's 25 MiB limit)
+  // APK sits in the same folder as index.html
   APK_URL: "https://github.com/lennymuriuki/decan-movir/releases/download/v1.0.15/decan-movie-v1.0.15-debug.apk",
   APK_NAME: "decan-movie-v1.0.15-debug.apk"
 };
