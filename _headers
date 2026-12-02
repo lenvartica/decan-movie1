@@ -3,7 +3,7 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://image.tmdb.org https://i.ytimg.com; connect-src 'self' https://tight-term-0d9e.lennymuriuki7.workers.dev https://api.github.com; frame-src https://www.youtube-nocookie.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com 'sha256-1JdYKiFKbCjBXL5NYGpWINuYiivkBdUCP0lOychzHOY=' 'sha256-OAQR3p/deWxfcvjUJEgusTJMfyLBY/sfH2x/DbURSu4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://image.tmdb.org https://i.ytimg.com; connect-src 'self' https://tight-term-0d9e.lennymuriuki7.workers.dev https://api.github.com https://image.tmdb.org https://static.cloudflareinsights.com https://cloudflareinsights.com; frame-src https://www.youtube-nocookie.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
 
 /assets/*
   Cache-Control: no-cache, must-revalidate
